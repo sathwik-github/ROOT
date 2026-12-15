@@ -120,7 +120,7 @@ if __name__ == "__main__":
         report = analyzer.analyze(
             plant_id=1,
             vision_data=vision_data,
-            previous_green_coverage=10.0
+            previous_green_coverage=previous_coverage 
         )
 
         if report is not None:
