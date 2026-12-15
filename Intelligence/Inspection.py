@@ -110,6 +110,9 @@ if __name__ == "__main__":
 
         if history:
             previous_coverage = history[0][3]
+        print("\nPREVIOUS INSPECTION")
+        print("-------------------")
+        print("Previous green coverage:", previous_coverage)
 
         # Analyze inspection
         analyzer = InspectionAnalyzer()
@@ -117,7 +120,7 @@ if __name__ == "__main__":
         report = analyzer.analyze(
             plant_id=1,
             vision_data=vision_data,
-            previous_green_coverage=previous_coverage
+            previous_green_coverage=10.0
         )
 
         if report is not None:
