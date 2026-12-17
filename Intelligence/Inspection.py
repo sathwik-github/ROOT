@@ -17,15 +17,20 @@ class InspectionAnalyzer:
         previous_green_coverage=None
     ):
 
+        # Validate plant ID
         if type(plant_id) is not int or plant_id <= 0:
             print("ERROR: Invalid plant ID.")
             return None
 
+        # Validate vision data
         if vision_data is None:
             print("ERROR: Vision data unavailable.")
             return None
 
-        if not isinstance(vision_data, dict) or "green_coverage" not in vision_data:
+        if (
+            not isinstance(vision_data, dict)
+            or "green_coverage" not in vision_data
+        ):
             print("ERROR: Vision data is missing green coverage.")
             return None
 
@@ -39,6 +44,7 @@ class InspectionAnalyzer:
             print("ERROR: Invalid green coverage.")
             return None
 
+        # Validate previous coverage
         if previous_green_coverage is not None:
             if (
                 isinstance(previous_green_coverage, bool)
@@ -49,27 +55,43 @@ class InspectionAnalyzer:
                 return None
 
         observations = []
+        difference = None
 
+        # Compare current and previous inspections
         if previous_green_coverage is not None:
-            difference = previous_green_coverage - current_coverage
 
-            if difference >= 5:
+            difference = round(
+                current_coverage - previous_green_coverage,
+                2
+            )
+
+            if difference <= -5:
                 observations.append(
                     "Possible decrease in green coverage. Review recommended."
                 )
+
+            elif difference >= 5:
+                observations.append(
+                    "Possible increase in green coverage detected."
+                )
+
             else:
                 observations.append(
-                    "No major decrease in green coverage detected."
+                    "No major change in green coverage detected."
                 )
+
         else:
             observations.append(
-                "Baseline inspection recorded. No previous image comparison available."
+                "Baseline inspection recorded. "
+                "No previous image comparison available."
             )
 
+        # Generate inspection report
         report = {
             "plant_id": plant_id,
             "visual_observations": observations,
             "green_coverage": current_coverage,
+            "green_coverage_change": difference,
             "soil_moisture": moisture,
             "temperature": temperature,
             "humidity": humidity
@@ -83,7 +105,8 @@ if __name__ == "__main__":
     database = ROOTDatabase()
 
     try:
-        # Confirm that Plant ID 1 exists
+
+        # Check whether plant exists
         plant = database.get_plant(1)
 
         if plant is None:
@@ -110,17 +133,18 @@ if __name__ == "__main__":
 
         if history:
             previous_coverage = history[0][3]
+
         print("\nPREVIOUS INSPECTION")
         print("-------------------")
         print("Previous green coverage:", previous_coverage)
 
-        # Analyze inspection
+        # Analyse inspection
         analyzer = InspectionAnalyzer()
 
         report = analyzer.analyze(
             plant_id=1,
             vision_data=vision_data,
-            previous_green_coverage=previous_coverage 
+            previous_green_coverage=previous_coverage
         )
 
         if report is not None:
@@ -131,7 +155,7 @@ if __name__ == "__main__":
             for key, value in report.items():
                 print(key, ":", value)
 
-            # Save inspection to database
+            # Save inspection
             database.save_inspection(report)
 
             print("\nInspection successfully saved.")
