@@ -1,7 +1,6 @@
-
 # PROJECT ROOT
 # Mecanum Navigation Controller
-# Version 2.0 - Wheel-Command-Driven Simulation
+# Version 4.0 - Encoder-Odometry Simulation
 
 import math
 
@@ -9,224 +8,168 @@ from Navigation.mecanum_drive import MecanumDrive
 
 
 class MecanumNavigator:
-
-    def __init__(self):
-
+    def __init__(self, start_x=0.0, start_y=0.0, start_heading_deg=0.0):
         self.drive = MecanumDrive()
+        self.drive.reset_pose(start_x, start_y, math.radians(start_heading_deg))
 
-        # Initial robot position
-        self.x = 0.0
-        self.y = 0.0
-        self.heading = 0.0
+        # Controller settings: simulation starting values, not hardware tuning.
+        self.max_translation_speed = 0.30       # m/s
+        self.speed_gain = 1.0                   # 1/s
+        self.heading_gain = 2.5                 # 1/s
+        self.max_angular_speed = 1.2             # rad/s
+        self.max_wheel_speed = 20.0              # rad/s (simulation limit)
 
-        # Navigation parameters
-        self.max_speed = 0.30
-        self.speed_gain = 1.0
-        self.tolerance = 0.05
-        self.time_step = 0.1
+        self.position_tolerance = 0.05           # m
+        self.heading_tolerance = math.radians(2)
+        self.time_step = 0.05                    # s
+        self.max_steps = 30000
 
-        # Temporary plant coordinates
-        # These will eventually come from the ROOT database.
+        # Simulation model settings; replace with measured motor data later.
+        self.motor_time_constant = 0.12           # s
+        self.encoder_counts = self.drive.encoder_counts
+        self.motor_response = {
+            "front_left": 1.00,
+            "front_right": 1.00,
+            "rear_left": 1.00,
+            "rear_right": 1.00,
+        }
 
+        # Carry fractional encoder counts between simulation steps.
+        self.encoder_residual = {name: 0.0 for name in self.motor_response}
+        self.actual_wheel_speeds = {name: 0.0 for name in self.motor_response}
+
+        # Temporary simulation coordinates; replace with measured map coordinates.
         self.plant_locations = {
             1: (2.0, 3.0),
             2: (5.0, 2.0),
-            3: (4.0, 6.0)
+            3: (4.0, 6.0),
+            4: (-4.0, -0.7053),
         }
 
-    def calculate_distance(self, target_x, target_y):
+    @property
+    def x(self):
+        return self.drive.x
 
-        dx = target_x - self.x
-        dy = target_y - self.y
+    @property
+    def y(self):
+        return self.drive.y
 
-        return math.hypot(dx, dy)
+    @property
+    def heading(self):
+        return self.drive.heading
+
+    def calculate_heading_error(self, target_heading):
+        return MecanumDrive.wrap_angle(target_heading - self.heading)
+
+    @staticmethod
+    def limit_vector(x, y, maximum):
+        magnitude = math.hypot(x, y)
+        if magnitude > maximum:
+            scale = maximum / magnitude
+            return x * scale, y * scale
+        return x, y
+
+    def simulate_motors_and_encoders(self, commanded_wheel_speeds):
+        """Simulate motor lag and quantized incremental encoder readings.
+
+        This remains a software model, not measured hardware feedback.
+        """
+        alpha = self.time_step / (self.motor_time_constant + self.time_step)
+        count_changes = {}
+
+        for name, command in commanded_wheel_speeds.items():
+            target_speed = command * self.motor_response[name]
+            current = self.actual_wheel_speeds[name]
+            current += alpha * (target_speed - current)
+            self.actual_wheel_speeds[name] = current
+
+            revolutions = current * self.time_step / (2.0 * math.pi)
+            exact_counts = (
+                revolutions * self.encoder_counts + self.encoder_residual[name]
+            )
+            whole_counts = math.trunc(exact_counts)
+            self.encoder_residual[name] = exact_counts - whole_counts
+            count_changes[name] = whole_counts
+
+        return count_changes
 
     def navigate_to_plant(self, plant_id):
-
-        print("\nROOT MECANUM NAVIGATION")
-        print("-----------------------")
-
         if plant_id not in self.plant_locations:
-
-            print("ERROR: Plant not registered.")
+            print(f"ERROR: Plant {plant_id} is not registered.")
             return False
 
         target_x, target_y = self.plant_locations[plant_id]
+        target_heading = math.atan2(target_y - self.y, target_x - self.x)
 
+        print("\nROOT MECANUM NAVIGATION - VERSION 4.0")
+        print("------------------------------------")
         print(f"Destination: Plant {plant_id}")
+        print(f"Starting position: ({self.x:.2f}, {self.y:.2f})")
+        print(f"Starting heading: {math.degrees(self.heading):.2f} degrees")
+        print(f"Target position: ({target_x:.2f}, {target_y:.2f})")
 
-        print(
-            f"Starting position: "
-            f"({self.x:.2f}, {self.y:.2f})"
-        )
+        final_commands = {name: 0.0 for name in self.actual_wheel_speeds}
 
-        print(
-            f"Target position: "
-            f"({target_x:.2f}, {target_y:.2f})"
-        )
-
-        steps = 0
-        wheel_speeds = None
-
-        while True:
-
-            # Calculate remaining distance
-
+        for step in range(1, self.max_steps + 1):
             dx = target_x - self.x
             dy = target_y - self.y
-
             distance = math.hypot(dx, dy)
+            heading_error = self.calculate_heading_error(target_heading)
 
-            if distance <= self.tolerance:
-                break
+            if (distance <= self.position_tolerance
+                    and abs(heading_error) <= self.heading_tolerance):
+                print("\nNAVIGATION COMPLETED")
+                print("--------------------")
+                print(f"Simulation steps: {step - 1}")
+                print(f"Final position: ({self.x:.3f}, {self.y:.3f})")
+                print(f"Remaining distance: {distance:.3f} m")
+                print(f"Final heading: {math.degrees(self.heading):.2f} degrees")
+                print(f"Target heading: {math.degrees(target_heading):.2f} degrees")
+                print("\nFinal wheel commands:")
+                for name, value in final_commands.items():
+                    print(f"{name}: {value:.2f} rad/s")
+                return True
 
-            # Calculate desired world-frame velocity
-
-            world_vx = self.speed_gain * dx
-            world_vy = self.speed_gain * dy
-
-            # Limit translational speed
-
-            speed = math.hypot(world_vx, world_vy)
-
-            if speed > self.max_speed:
-
-                scale = self.max_speed / speed
-
-                world_vx *= scale
-                world_vy *= scale
-
-            # Convert world-frame velocity
-            # into robot-frame velocity
-
-            cos_h = math.cos(self.heading)
-            sin_h = math.sin(self.heading)
-
-            body_vx = (
-                world_vx * cos_h +
-                world_vy * sin_h
-            )
-
-            body_vy = (
-                -world_vx * sin_h +
-                world_vy * cos_h
-            )
-
-            # Maintain current heading for now
-
-            omega = 0.0
-
-            # Calculate four wheel angular velocities
-
-            wheel_speeds = self.drive.calculate_wheel_speeds(
-                body_vx,
-                body_vy,
-                omega
-            )
-
-            # Convert wheel angular velocities
-            # into linear wheel velocities
-
-            radius = self.drive.wheel_diameter / 2
-
-            fl = wheel_speeds["front_left"] * radius
-            fr = wheel_speeds["front_right"] * radius
-            rl = wheel_speeds["rear_left"] * radius
-            rr = wheel_speeds["rear_right"] * radius
-
-            # Reconstruct body-frame velocity
-            # from the four wheel velocities
-
-            actual_body_vx = (
-                fl + fr + rl + rr
-            ) / 4
-
-            actual_body_vy = (
-                -fl + fr + rl - rr
-            ) / 4
-
-            actual_omega = (
-                -fl + fr - rl + rr
-            ) / (4 * self.drive.rotation_factor)
-
-            # Convert body-frame velocity
-            # into world-frame velocity
-
-            cos_h = math.cos(self.heading)
-            sin_h = math.sin(self.heading)
-
-            actual_world_vx = (
-                actual_body_vx * cos_h -
-                actual_body_vy * sin_h
-            )
-
-            actual_world_vy = (
-                actual_body_vx * sin_h +
-                actual_body_vy * cos_h
-            )
-
-            # Update robot position
-
-            self.x += actual_world_vx * self.time_step
-
-            self.y += actual_world_vy * self.time_step
-
-            self.heading += actual_omega * self.time_step
-
-            # Keep heading between 0 and 2*pi
-
-            self.heading %= (2 * math.pi)
-
-            steps += 1
-
-            # Prevent endless simulation
-
-            if steps > 10000:
-
-                print("ERROR: Navigation timeout.")
-                return False
-
-        # Navigation completed
-
-        print("\nNavigation completed.")
-
-        print(f"Simulation steps: {steps}")
-
-        print(
-            f"Final position: "
-            f"({self.x:.3f}, {self.y:.3f})"
-        )
-
-        remaining_distance = self.calculate_distance(
-            target_x,
-            target_y
-        )
-
-        print(
-            f"Remaining distance: "
-            f"{remaining_distance:.3f} m"
-        )
-
-        print(
-            f"Final heading: "
-            f"{math.degrees(self.heading):.2f} degrees"
-        )
-
-        if wheel_speeds is not None:
-
-            print("\nFinal wheel commands:")
-
-            for wheel, speed in wheel_speeds.items():
-
-                print(
-                    f"{wheel}: {speed:.2f} rad/s"
+            if distance > self.position_tolerance:
+                world_vx, world_vy = self.limit_vector(
+                    self.speed_gain * dx,
+                    self.speed_gain * dy,
+                    self.max_translation_speed,
                 )
+            else:
+                world_vx, world_vy = 0.0, 0.0
 
-        return True
+            # Convert world-frame velocity into robot/body coordinates.
+            cos_h = math.cos(self.heading)
+            sin_h = math.sin(self.heading)
+            body_vx = world_vx * cos_h + world_vy * sin_h
+            body_vy = -world_vx * sin_h + world_vy * cos_h
+
+            omega = self.heading_gain * heading_error
+            omega = max(-self.max_angular_speed,
+                        min(self.max_angular_speed, omega))
+
+            final_commands = self.drive.calculate_wheel_speeds(
+                body_vx, body_vy, omega,
+                max_wheel_speed=self.max_wheel_speed,
+            )
+
+            # Odometry now consumes simulated incremental encoder counts.
+            counts = self.simulate_motors_and_encoders(final_commands)
+            self.drive.update_position(
+                counts["front_left"],
+                counts["front_right"],
+                counts["rear_left"],
+                counts["rear_right"],
+            )
+
+        print("\nERROR: Navigation timed out.")
+        print(f"Current position: ({self.x:.3f}, {self.y:.3f})")
+        print(f"Remaining distance: {math.hypot(target_x-self.x, target_y-self.y):.3f} m")
+        return False
 
 
 if __name__ == "__main__":
-
-    navigator = MecanumNavigator()
-
-    navigator.navigate_to_plant(3)
+    # Standard baseline: origin, facing +x, navigate to Plant 1.
+    navigator = MecanumNavigator(start_heading_deg=0.0)
+    navigator.navigate_to_plant(1)
