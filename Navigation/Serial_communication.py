@@ -13,6 +13,8 @@ class ROOTSerial:
 
     def send_command(self, command):
         try:
+            if getattr(self.connection, "closed", False):
+                raise ConnectionError("Serial transport is closed")
             packet = frame_packet(str(command).encode("utf-8"))
             self.connection.send_packet(packet)
             self.communication_lost = False
@@ -23,6 +25,8 @@ class ROOTSerial:
 
     def receive_response(self):
         try:
+            if getattr(self.connection, "closed", False):
+                raise ConnectionError("Serial transport is closed")
             packet = self.connection.receive_packet()
             if packet is None:
                 raise TimeoutError("Serial response timed out")

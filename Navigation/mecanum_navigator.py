@@ -42,12 +42,14 @@ class MecanumNavigator:
         self.actual_wheel_speeds = {name: 0.0 for name in self.motor_response}
 
         # Temporary simulation coordinates; replace with measured map coordinates.
-        self.plant_locations = {
+        # Provisional coordinates for simulation only. They are not database plant locations.
+        self.simulation_plant_locations = {
             1: (2.0, 3.0),
             2: (5.0, 2.0),
             3: (4.0, 6.0),
             4: (-4.0, -0.7053),
         }
+        self.plant_locations = dict(self.simulation_plant_locations)
 
     @property
     def x(self):
@@ -86,9 +88,10 @@ class MecanumNavigator:
             current += alpha * (target_speed - current)
             self.actual_wheel_speeds[name] = current
 
-            revolutions = current * self.time_step / (2.0 * math.pi)
+            wheel_revolutions = current * self.time_step / (2.0 * math.pi)
+            motor_shaft_revolutions = wheel_revolutions / self.drive.gear_ratio
             exact_counts = (
-                revolutions * self.encoder_counts + self.encoder_residual[name]
+                motor_shaft_revolutions * self.encoder_counts + self.encoder_residual[name]
             )
             whole_counts = math.trunc(exact_counts)
             self.encoder_residual[name] = exact_counts - whole_counts
@@ -159,6 +162,7 @@ class MecanumNavigator:
             final_commands = self.drive.calculate_wheel_speeds(
                 body_vx, body_vy, omega,
                 max_wheel_speed=self.max_wheel_speed,
+                time_step=self.time_step,
             )
 
             # Odometry now consumes simulated incremental encoder counts.

@@ -2,7 +2,8 @@
 ### Autonomous Plant Monitoring Rover
 
 **Project status:** Active Development  
-**Primary platform:** Raspberry Pi 4  
+**Primary platform:** Raspberry Pi 4 planned; development on Windows
+**Low-level control:** Arduino Uno planned
 **Programming language:** Python  
 **Computer vision:** OpenCV  
 **Database:** SQLite
@@ -13,6 +14,15 @@
 
 ROOT is an autonomous plant-monitoring rover designed to help people remotely monitor the condition of household plants.
 
+The planned architecture uses a Raspberry Pi 4 for high-level Python navigation,
+vision, database, API, and mission operations. An Arduino Uno is intended to
+handle low-level hardware commands. The mechanical concept includes four
+Mecanum wheels and a tendon-driven articulated arm. Multi-directional
+time-of-flight (ToF) sensors are planned for distance sensing.
+
+Hardware dimensions and motor specifications are not yet confirmed. All
+physical values in configuration are explicitly provisional simulation values.
+
 The system aims to navigate between registered plants, collect visual and environmental information, analyse changes in plant condition, and communicate inspection reports to the user through a mobile application.
 
 The goal is to make plant monitoring more accessible and help users identify potential problems earlier.
@@ -21,13 +31,16 @@ The goal is to make plant monitoring more accessible and help users identify pot
 
 ROOT is being developed around the following features:
 
-- **Autonomous Navigation:** Travel between registered plant locations.
+- **Autonomous Navigation:** Mecanum simulation travel between registered plant locations.
 - **Computer Vision:** Capture and analyse plant images.
 - **Plant Monitoring:** Measure green coverage and identify visual changes over time.
 - **Environmental Monitoring:** Collect soil moisture, temperature, and humidity readings.
 - **Inspection History:** Store previous inspections using an SQLite database.
 - **Intelligence System:** Analyse inspection data and generate observations.
-- **Mobile Communication:** Eventually deliver inspection reports through an Android application.
+- **Mobile Communication:** FastAPI endpoints preserve compatibility for an Android application.
+- **Mecanum drive:** Four-wheel kinematics and encoder odometry in software simulation.
+- **Tendon arm:** Interface-only support for future joint and tendon configurations.
+- **ToF sensing:** Configurable sensor placements and directions, with no unverified hardware readings.
 
 ## 3. System Architecture
 
@@ -37,13 +50,23 @@ ROOT is organised into independent software modules.
 ROOT/
 │
 ├── Hardware/
-│   └── camera.py
+│   ├── camera.py
+│   ├── interfaces.py
+│   ├── arm.py
+│   ├── tof_sensors.py
+│   ├── serial_framing.py
+│   └── simulation.py
 │
 ├── Navigation/
-│   └── navigator.py
+│   ├── navigator.py
+│   ├── mecanum_drive.py
+│   ├── mecanum_navigator.py
+│   └── Serial_communication.py
 │
 ├── Vision/
-│   └── plant_detection.py
+│   ├── plant_detection.py
+│   ├── camera_mapping.py
+│   └── test_calibration.py
 │
 ├── Intelligence/
 │   └── inspection_analyzer.py
@@ -104,7 +127,7 @@ The following software components have been implemented or tested:
 | Inspection analysis | Basic implementation |
 | Navigation | Simulation only |
 | Mission management | Simulation only |
-| Mobile application | Not implemented |
+| Android application | External application integration through existing REST endpoints; Android source not in this repository |
 | Full hardware integration | Pending |
 
 **Important:** Successful software imports and simulated navigation do not establish that the physical rover can navigate autonomously.

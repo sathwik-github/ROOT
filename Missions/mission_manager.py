@@ -3,6 +3,7 @@
 # Mission state management uses MecanumNavigator for simulation.
 
 from Navigation.mecanum_navigator import MecanumNavigator
+from Database.database import ROOTDatabase
 
 
 class MissionManager:
@@ -13,20 +14,48 @@ class MissionManager:
     FAILED = "FAILED"
     TIMEOUT = "TIMEOUT"
 
-    def __init__(self, navigator=None):
+    def __init__(self, navigator=None, database=None, database_path=None):
         self.current_mission = None
         self.mission_counter = 0
         self.navigator = navigator or MecanumNavigator()
+        self.database = database
+        self.database_path = database_path
+        self.completed_missions = []
 
     def start_inspection(self, plant_id):
-
-        if not isinstance(plant_id, int) or plant_id <= 0:
+        if isinstance(plant_id, bool) or not isinstance(plant_id, int) or plant_id <= 0:
             print("ERROR: Invalid plant ID.")
             return False
 
-        if self.current_mission is not None:
+        if self.current_mission is not None and self.current_mission["status"] not in (
+            self.COMPLETED,
+            self.FAILED,
+            self.TIMEOUT,
+        ):
             print("ERROR: Another mission is running.")
             return False
+
+        if self.database is not None:
+            database = self.database
+            should_close = False
+        else:
+            database = ROOTDatabase(self.database_path)
+            should_close = True
+        try:
+            if database.get_plant(plant_id) is None:
+                print("ERROR: Plant is not registered in the ROOT database.")
+                self.mission_counter += 1
+                self.current_mission = {
+                    "mission_id": self.mission_counter,
+                    "plant_id": plant_id,
+                    "status": self.FAILED,
+                    "navigation_status": "FAILED",
+                    "navigation_error": "PLANT_NOT_REGISTERED",
+                }
+                return False
+        finally:
+            if should_close:
+                database.close()
 
         self.mission_counter += 1
 
@@ -75,11 +104,14 @@ class MissionManager:
         print("\nMISSION COMPLETED")
         print(f"Plant: {self.current_mission['plant_id']}")
 
-        self.current_mission = None
+        self.completed_missions.append(dict(self.current_mission))
         return True
 
     def get_status(self):
         return dict(self.current_mission) if self.current_mission is not None else None
+
+    def get_history(self):
+        return [dict(mission) for mission in self.completed_missions]
 
 
 if __name__ == "__main__":

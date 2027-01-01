@@ -72,6 +72,10 @@ def start_inspection(payload: dict):
     plant_id = payload.get("plant_id")
     if type(plant_id) is not int or plant_id <= 0:
         raise HTTPException(422, {"code": "INVALID_PLANT_ID", "message": "plant_id must be a positive integer"})
+    with ROOTDatabase() as database:
+        plant = database.get_plant(plant_id)
+    if plant is None:
+        raise HTTPException(404, {"code": "PLANT_NOT_FOUND", "message": "Plant is not registered"})
     started = mission_manager.start_inspection(plant_id)
     status = mission_manager.current_mission
     return {"accepted": started, "mission": status}
@@ -87,6 +91,8 @@ def mission_status():
 def get_inspection_history(plant_id: int = None):
     with ROOTDatabase() as database:
         if plant_id is not None:
+            if database.get_plant(plant_id) is None:
+                raise HTTPException(404, {"code": "PLANT_NOT_FOUND", "message": "Plant is not registered"})
             history = database.get_plant_history(plant_id)
         else:
             database.cursor.execute(

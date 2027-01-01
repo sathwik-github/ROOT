@@ -1,5 +1,6 @@
 import struct
 import time
+import math
 
 
 START_MARKER = b"\xAA\x55"
@@ -46,6 +47,10 @@ class SimulatedSerialTransport:
     """Bounded in-memory transport with explicit simulation status."""
 
     def __init__(self, timeout_seconds=1.0):
+        if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)):
+            raise ValueError("timeout_seconds must be numeric")
+        if not math.isfinite(float(timeout_seconds)) or timeout_seconds < 0:
+            raise ValueError("timeout_seconds must be non-negative and finite")
         self.timeout_seconds = timeout_seconds
         self.sent = []
         self.responses = []
@@ -61,7 +66,7 @@ class SimulatedSerialTransport:
         if self.closed:
             raise ConnectionError("simulated serial transport is closed")
         if not self.responses:
-            time.sleep(0.001)
+            time.sleep(min(0.001, self.timeout_seconds))
             return None
         return self.responses.pop(0)
 

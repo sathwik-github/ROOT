@@ -28,19 +28,52 @@ class SimulatedEncoderReader(EncoderReader):
 
 
 class SimulatedToFSensor(ToFSensorInterface):
-    def __init__(self, default_distance_mm=1000.0):
-        self.default_distance_mm = default_distance_mm
+    def __init__(self, configured_reading_mm=None, placement=None):
+        self.configured_reading_mm = configured_reading_mm
+        self.placement = placement
+        if configured_reading_mm is not None:
+            if isinstance(configured_reading_mm, bool):
+                raise ValueError("ToF reading must be numeric or None")
+            try:
+                configured_reading_mm = float(configured_reading_mm)
+            except (TypeError, ValueError) as error:
+                raise ValueError("ToF reading must be numeric or None") from error
+            if configured_reading_mm < 0:
+                raise ValueError("ToF reading must be non-negative")
+            if not __import__("math").isfinite(configured_reading_mm):
+                raise ValueError("ToF reading must be finite")
+            self.configured_reading_mm = configured_reading_mm
 
     def read_distance_mm(self) -> Optional[float]:
-        return float(self.default_distance_mm)
+        return self.configured_reading_mm
 
 
 class SimulatedArm(TendonArmController):
-    def __init__(self, parked_position=None):
-        self.position = dict(parked_position or {})
+    def __init__(self, configuration=None):
+        if configuration is not None:
+            from Hardware.arm import ArmConfiguration
+            if not isinstance(configuration, ArmConfiguration):
+                raise TypeError("configuration must be an ArmConfiguration")
+        self.configuration = configuration
+        if configuration is None or not configuration.confirmed_hardware_layout:
+            self.position = {}
+        else:
+            self.position = dict(configuration.parked_position)
         self.parked = True
 
     def set_joint_targets(self, targets: Mapping[str, float]) -> HardwareStatus:
+        if self.configuration is None or not self.configuration.confirmed_hardware_layout:
+            raise RuntimeError("Arm joint layout is not configured")
+        if not isinstance(targets, Mapping):
+            raise TypeError("targets must be a mapping")
+        unknown = set(targets) - set(self.configuration.joint_names)
+        if unknown:
+            raise ValueError(f"Unknown arm joints: {sorted(unknown)}")
+        for name, value in targets.items():
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(f"Invalid target for joint {name}")
+            if not __import__("math").isfinite(float(value)):
+                raise ValueError(f"Invalid target for joint {name}")
         self.position.update(targets)
         self.parked = False
         return HardwareStatus(True, False, True, "Simulated arm position")
