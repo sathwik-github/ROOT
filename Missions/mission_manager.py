@@ -1,16 +1,22 @@
 
 # ROOT Mission Manager
-# Version 2.0
+# Mission state management uses MecanumNavigator for simulation.
 
-from Navigation.navigator import Navigator
+from Navigation.mecanum_navigator import MecanumNavigator
 
 
 class MissionManager:
+    STARTED = "STARTED"
+    NAVIGATING = "NAVIGATING"
+    ARRIVED = "ARRIVED"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    TIMEOUT = "TIMEOUT"
 
-    def __init__(self):
+    def __init__(self, navigator=None):
         self.current_mission = None
         self.mission_counter = 0
-        self.navigator = Navigator()
+        self.navigator = navigator or MecanumNavigator()
 
     def start_inspection(self, plant_id):
 
@@ -40,10 +46,17 @@ class MissionManager:
 
         if success:
             self.current_mission["status"] = "ARRIVED"
+            self.current_mission["navigation_status"] = "COMPLETED"
+            self.current_mission["navigation_error"] = None
             print("\nROOT ARRIVED AT PLANT.")
             return True
 
-        self.current_mission["status"] = "FAILED"
+        error = getattr(self.navigator, "last_navigation_error", None)
+        self.current_mission["status"] = (
+            self.TIMEOUT if error == "TIMEOUT" else self.FAILED
+        )
+        self.current_mission["navigation_status"] = "FAILED"
+        self.current_mission["navigation_error"] = error
         print("Navigation failed.")
         return False
 
@@ -64,6 +77,9 @@ class MissionManager:
 
         self.current_mission = None
         return True
+
+    def get_status(self):
+        return dict(self.current_mission) if self.current_mission is not None else None
 
 
 if __name__ == "__main__":

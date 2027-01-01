@@ -5,14 +5,21 @@ import numpy as np
 
 class PlantDetector:
 
-    def detect_green(self, image_path):
-
-        # Load image
-        image = cv2.imread(image_path)
-
+    def load_image(self, image_path):
+        """Load an image file for stored-image or camera-frame analysis."""
+        if not image_path:
+            raise ValueError("image_path is required")
+        image = cv2.imread(str(image_path), cv2.IMREAD_COLOR)
         if image is None:
-            print("ERROR: Could not load image.")
-            return None
+            raise FileNotFoundError(f"Image could not be loaded: {image_path}")
+        return image
+
+    def analyze_image(self, image):
+        """Return raw green-region observations; no health diagnosis is inferred."""
+        if image is None or getattr(image, "size", 0) == 0:
+            raise ValueError("A valid image array is required")
+        if len(image.shape) != 3 or image.shape[2] != 3:
+            raise ValueError("Image must be a three-channel BGR array")
 
         # Convert image to HSV
         hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
@@ -60,33 +67,28 @@ class PlantDetector:
             "green_coverage": round(green_percentage, 2),
             "detected_regions": detected_regions
         }
+        return results
 
-        # Print results
+    def detect_green(self, image_path, display=False):
+        """Analyze a stored image. Display is opt-in for interactive use."""
+        image = self.load_image(image_path)
+        results = self.analyze_image(image)
         print("\nROOT VISION RESULTS")
         print("-------------------")
-
         for key, value in results.items():
             print(f"{key}: {value}")
-
-        # Draw detected contours
-        contour_image = image.copy()
-
-        cv2.drawContours(
-            contour_image,
-            filtered_contours,
-            -1,
-            (0, 0, 255),
-            2
-        )
-
-        # Display results
-        cv2.imshow("Original Image", image)
-        cv2.imshow("Green Detection", mask)
-        cv2.imshow("Detected Regions", contour_image)
-
-        cv2.waitKey(0)
-        cv2.destroyAllWindows()
-
+        if display:
+            hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
+            mask = cv2.inRange(hsv, np.array([20, 20, 5]), np.array([100, 255, 255]))
+            contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            filtered_contours = [c for c in contours if cv2.contourArea(c) >= 20]
+            contour_image = image.copy()
+            cv2.drawContours(contour_image, filtered_contours, -1, (0, 0, 255), 2)
+            cv2.imshow("Original Image", image)
+            cv2.imshow("Green Detection", mask)
+            cv2.imshow("Detected Regions", contour_image)
+            cv2.waitKey(0)
+            cv2.destroyAllWindows()
         return results
 
 

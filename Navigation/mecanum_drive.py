@@ -4,6 +4,8 @@
 
 import math
 
+from config import MechanicalConfig, MECANUM_CONFIG
+
 
 class MecanumDrive:
     """Mecanum wheel kinematics and encoder-based odometry.
@@ -23,18 +25,32 @@ class MecanumDrive:
         half_length=0.075,
         half_width=0.085,
         encoder_counts=4680,
+        mechanical_config=None,
+        gear_ratio=None,
     ):
+        if mechanical_config is not None:
+            if not isinstance(mechanical_config, MechanicalConfig):
+                raise TypeError("mechanical_config must be a MechanicalConfig")
+            wheel_diameter = mechanical_config.wheel_diameter_m
+            half_length = mechanical_config.half_wheelbase_m
+            half_width = mechanical_config.half_track_width_m
+            encoder_counts = mechanical_config.encoder_resolution
+            gear_ratio = mechanical_config.gear_ratio
+
         if wheel_diameter <= 0:
             raise ValueError("wheel_diameter must be positive")
         if half_length <= 0 or half_width <= 0:
             raise ValueError("half_length and half_width must be positive")
         if encoder_counts <= 0:
             raise ValueError("encoder_counts must be positive")
+        if gear_ratio is not None and gear_ratio <= 0:
+            raise ValueError("gear_ratio must be positive")
 
         self.wheel_diameter = float(wheel_diameter)
         self.half_length = float(half_length)
         self.half_width = float(half_width)
         self.encoder_counts = int(encoder_counts)
+        self.gear_ratio = float(gear_ratio or 1.0)
         self.rotation_factor = self.half_length + self.half_width
 
         self.x = 0.0

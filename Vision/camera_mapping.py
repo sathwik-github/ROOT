@@ -3,6 +3,8 @@ import cv2
 
 
 def main():
+    print("ROOT visual feature tracking")
+    print("NOTE: this is feature tracking, not SLAM or localization.")
 
     camera = cv2.VideoCapture(0)
 
