@@ -213,6 +213,31 @@ py -m Missions.mission_manager
 
 Some modules currently use simulated behaviour and are not connected to the physical rover.
 
+### Simulation mode on Windows
+
+The default configuration is simulation mode and does not require Raspberry Pi or Arduino hardware:
+
+```powershell
+py -m pip install -r requirements.txt
+py main.py
+py system_status.py
+py -m uvicorn Communication.api:app --reload
+```
+
+Open the API documentation at `http://127.0.0.1:8000/docs`.
+
+Run the complete automated suite:
+
+```powershell
+py -m pytest -q
+```
+
+Run the standalone Mecanum navigation validation:
+
+```powershell
+py -m Navigation.test_mecanum_navigation
+```
+
 ## 9. Development Roadmap
 
 The next development stages are:

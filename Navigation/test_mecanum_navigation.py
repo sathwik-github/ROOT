@@ -24,7 +24,7 @@ def test_kinematics():
     print("PASS: inverse/forward kinematics consistency")
 
 
-def test_navigation(plant_id, start_heading_deg=0.0):
+def navigate_scenario(plant_id, start_heading_deg=0.0):
     nav = MecanumNavigator(start_heading_deg=start_heading_deg)
     target_x, target_y = nav.plant_locations[plant_id]
     success = nav.navigate_to_plant(plant_id)
@@ -39,9 +39,9 @@ def test_navigation(plant_id, start_heading_deg=0.0):
 
 if __name__ == "__main__":
     test_kinematics()
-    test_navigation(1)
-    test_navigation(2)
-    test_navigation(3)
-    test_navigation(4, start_heading_deg=170.0)
-    test_navigation(2, start_heading_deg=90.0)
+    navigate_scenario(1)
+    navigate_scenario(2)
+    navigate_scenario(3)
+    navigate_scenario(4, start_heading_deg=170.0)
+    navigate_scenario(2, start_heading_deg=90.0)
     print("\nALL ROOT NAVIGATION VALIDATION TESTS PASSED")

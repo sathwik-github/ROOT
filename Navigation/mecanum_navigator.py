@@ -3,13 +3,16 @@
 # Version 4.0 - Encoder-Odometry Simulation
 
 import math
+import config
 
 from Navigation.mecanum_drive import MecanumDrive
 
 
 class MecanumNavigator:
     def __init__(self, start_x=0.0, start_y=0.0, start_heading_deg=0.0):
-        self.drive = MecanumDrive()
+        self.drive = MecanumDrive(mechanical_config=config.MECANUM_CONFIG)
+        self.last_navigation_status = None
+        self.last_navigation_error = None
         self.drive.reset_pose(start_x, start_y, math.radians(start_heading_deg))
 
         # Controller settings: simulation starting values, not hardware tuning.
@@ -96,6 +99,8 @@ class MecanumNavigator:
     def navigate_to_plant(self, plant_id):
         if plant_id not in self.plant_locations:
             print(f"ERROR: Plant {plant_id} is not registered.")
+            self.last_navigation_status = "FAILED"
+            self.last_navigation_error = "PLANT_NOT_REGISTERED"
             return False
 
         target_x, target_y = self.plant_locations[plant_id]
@@ -128,6 +133,8 @@ class MecanumNavigator:
                 print("\nFinal wheel commands:")
                 for name, value in final_commands.items():
                     print(f"{name}: {value:.2f} rad/s")
+                self.last_navigation_status = "COMPLETED"
+                self.last_navigation_error = None
                 return True
 
             if distance > self.position_tolerance:
@@ -166,6 +173,8 @@ class MecanumNavigator:
         print("\nERROR: Navigation timed out.")
         print(f"Current position: ({self.x:.3f}, {self.y:.3f})")
         print(f"Remaining distance: {math.hypot(target_x-self.x, target_y-self.y):.3f} m")
+        self.last_navigation_status = "FAILED"
+        self.last_navigation_error = "TIMEOUT"
         return False
 
 
